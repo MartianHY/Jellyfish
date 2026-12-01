@@ -1,0 +1,109 @@
+{{- range $component := list "backend" "worker" "front" }}
+{{- $settings := index $.Values $component }}
+{{- $image := $.Values.backend.image }}
+{{- if eq $component "front" }}{{- $image = $.Values.front.image }}{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "app.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "app.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/name: {{ $.Chart.Name }}
+      app.kubernetes.io/component: {{ $component }}
+  template:
+    metadata:
+      labels:
+        {{- include "app.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}
+      annotations:
+        checksum/config: {{ toJson $.Values.config | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 120
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $component }}
+          image: {{ printf "%s:%s" $image.repository $image.tag | quote }}
+          imagePullPolicy: {{ $image.pullPolicy }}
+          {{- if eq $component "front" }}
+          env:
+            - name: BACKEND_URL
+              value: {{ $.Values.front.backendUrl | quote }}
+          ports:
+            - name: http
+              containerPort: 80
+          {{- else }}
+          {{- include "app.environment" $ | nindent 10 }}
+          {{- if eq $component "worker" }}
+          command: [".venv/bin/python", "-m", "app.task_worker"]
+          {{- else }}
+          ports:
+            - name: http
+              containerPort: 8000
+          {{- end }}
+          {{- end }}
+          {{- if ne $component "worker" }}
+          startupProbe:
+            httpGet:
+              path: {{ if eq $component "front" }}/{{ else }}/health{{ end }}
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: {{ if eq $component "front" }}/{{ else }}/health{{ end }}
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: {{ if eq $component "front" }}/{{ else }}/health{{ end }}
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          {{- end }}
+          resources:
+            {{- toYaml $settings.resources | nindent 12 }}
+{{- if ne $component "worker" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "app.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "app.labels" $ | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+    app.kubernetes.io/name: {{ $.Chart.Name }}
+    app.kubernetes.io/component: {{ $component }}
+  ports:
+    - name: http
+      port: {{ if eq $component "front" }}80{{ else }}8000{{ end }}
+      targetPort: http
+{{- end }}
+{{- end }}

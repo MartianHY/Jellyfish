@@ -98,7 +98,7 @@ docker compose --env-file deploy/compose/.env -f deploy/compose/docker-compose.y
 
 Open [Jellyfish](http://localhost:7788), go to **Projects** and [create your first project](site/content/docs/guide/first-project.md). [Configure a model](site/content/docs/getting-started/model-setup.md) before generating media.
 
-[Deployment guide](site/content/docs/getting-started/docker.md) · [Canvas MCP](site/content/docs/tools/generation-canvas.md#从-mcp-客户端连接画布) · [OpenAPI client](docs/development/guides/openapi.md)
+[Deployment guide](site/content/docs/getting-started/docker.md) · [Helm deployment](docs/development/guides/helm-deployment.md) · [Canvas MCP](site/content/docs/tools/generation-canvas.md#从-mcp-客户端连接画布) · [OpenAPI client](docs/development/guides/openapi.md)
 
 ## Contribute, sponsor or advertise
 

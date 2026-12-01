@@ -27,3 +27,6 @@ jellyfish.db
 
 # Local browser regression artifacts
 front/test-results/
+
+# Local image publishing configuration
+/dockerConfig.mk

@@ -10,3 +10,6 @@
 front/test-results
 .git
 **/.env
+
+# Local image publishing configuration
+dockerConfig.mk

@@ -69,6 +69,7 @@
 ## 开发与维护指南
 
 - [本地开发](guides/local-development.md)
+- [Helm 部署](guides/helm-deployment.md)
 - [贡献指南](guides/contributing.md)
 - [前端说明](guides/frontend.md)
 - [后端说明](guides/backend.md)
