@@ -7,6 +7,9 @@ HARBOR_REGISTRY ?= harbor.netnic.cn
 HARBOR_PROJECT ?= ai-hub
 IMAGE_TAG ?= $(shell git rev-parse --short=12 HEAD)
 PLATFORM ?= linux/amd64
+NODE_IMAGE ?= node:20-alpine
+NGINX_IMAGE ?= nginx:1.27-alpine
+PYTHON_IMAGE ?= python:3.12-slim
 
 UI_IMAGE ?= $(HARBOR_REGISTRY)/$(HARBOR_PROJECT)/jellyfish-front
 API_IMAGE ?= $(HARBOR_REGISTRY)/$(HARBOR_PROJECT)/jellyfish-backend
@@ -20,16 +23,17 @@ help:
 	  'make docker-api  仅构建并推送 API 镜像' \
 	  '默认仓库：$(HARBOR_REGISTRY)/$(HARBOR_PROJECT)，平台：$(PLATFORM)' \
 	  '首次使用：创建 Harbor 项目，再执行 docker login $(HARBOR_REGISTRY)' \
+	  '基础镜像地址可通过 NODE_IMAGE、NGINX_IMAGE、PYTHON_IMAGE 覆盖' \
 	  '可在 dockerConfig.mk 或命令行覆盖配置，例如 make docker IMAGE_TAG=v1.0.0'
 
 docker: docker-ui docker-api
 
 docker-ui: dockerConfig
-	docker buildx build --platform "$(PLATFORM)" --file deploy/docker/front.Dockerfile --tag "$(UI_IMAGE):$(IMAGE_TAG)" --push .
+	docker buildx build --platform "$(PLATFORM)" --file deploy/docker/front.Dockerfile --build-arg "NODE_IMAGE=$(NODE_IMAGE)" --build-arg "NGINX_IMAGE=$(NGINX_IMAGE)" --tag "$(UI_IMAGE):$(IMAGE_TAG)" --push .
 	@printf '%s\n' '已推送：$(UI_IMAGE):$(IMAGE_TAG)'
 
 docker-api: dockerConfig
-	docker buildx build --platform "$(PLATFORM)" --file deploy/docker/backend.Dockerfile --tag "$(API_IMAGE):$(IMAGE_TAG)" --push .
+	docker buildx build --platform "$(PLATFORM)" --file deploy/docker/backend.Dockerfile --build-arg "PYTHON_IMAGE=$(PYTHON_IMAGE)" --tag "$(API_IMAGE):$(IMAGE_TAG)" --push .
 	@printf '%s\n' '已推送：$(API_IMAGE):$(IMAGE_TAG)'
 
 # Validate the destination before starting a build or contacting the registry.

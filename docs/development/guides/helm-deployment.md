@@ -42,6 +42,38 @@ PLATFORM = linux/amd64
 
 镜像平台应匹配节点架构。使用私有镜像仓库时，提前在目标命名空间创建拉取凭据，通过 `imagePullSecrets: [{name: registry-credentials}]` 引用。
 
+### Docker Hub 基础镜像拉取超时
+
+如果构建在 `load metadata for docker.io/library/nginx` 等步骤报访问 `registry-1.docker.io` 超时，表示 builder 拉取基础镜像失败，尚未进入 Harbor 成品镜像推送阶段。将成品镜像地址设置为 Harbor，不会自动改变 Dockerfile 的基础镜像来源。
+
+可以先在能访问 Docker Hub 和 Harbor 的机器上，将项目依赖的三个基础镜像同步到普通的 `ai-hub` 项目。以下命令针对 `linux/amd64` 构建；如果修改了构建平台，也须同步对应平台的镜像：
+
+```bash
+docker login harbor.netnic.cn
+(
+  set -e
+  for image in node:20-alpine nginx:1.27-alpine python:3.12-slim; do
+    docker pull --platform linux/amd64 "$image"
+    docker tag "$image" "harbor.netnic.cn/ai-hub/$image"
+    docker push "harbor.netnic.cn/ai-hub/$image"
+  done
+)
+```
+
+确认三个镜像均已成功推送后，在构建服务器的 `dockerConfig.mk` 中添加以下配置（保留原有其他设置）：
+
+```makefile
+NODE_IMAGE = harbor.netnic.cn/ai-hub/node:20-alpine
+NGINX_IMAGE = harbor.netnic.cn/ai-hub/nginx:1.27-alpine
+PYTHON_IMAGE = harbor.netnic.cn/ai-hub/python:3.12-slim
+```
+
+然后重新执行 `make docker IMAGE_TAG=20261201-1`。单独运行 Docker 构建时也可传入同名 `--build-arg`。这三个配置仅改变基础镜像来源，默认仍使用上游官方镜像。
+
+如果使用 `docker-container` 驱动，BuildKit 运行于独立容器；只修改 Docker daemon 的镜像加速配置或向 Kubernetes containerd 导入镜像，不能保证这个 builder 使用它们。需要加速原始 `docker.io` 地址时，按 [BuildKit registry mirror 配置](https://docs.docker.com/build/buildkit/configure/#registry-mirror)为 builder 单独配置镜像源。
+
+普通 Harbor 项目不自动代理 Docker Hub。[Harbor Proxy Cache](https://goharbor.io/docs/main/administration/configure-proxy-cache/)是单独的项目配置，首次缓存仍依赖 Harbor 到上游的网络；不能把未配置的普通项目当作代理源。基础镜像可用后，构建仍需访问 Debian 软件源、npm、PyPI 和 Python 依赖源；基础镜像中转不等于完整离线构建。
+
 ## 2. 创建 Secret
 
 初始化 Job 使用 `pre-install,pre-upgrade` Hook，在普通 Chart 资源创建之前执行，因此命名空间、Secret、数据库和对象存储必须提前就绪。[Helm Hook 生命周期说明](https://helm.sh/docs/topics/charts_hooks/)。
