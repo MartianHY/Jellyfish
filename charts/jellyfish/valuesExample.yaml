@@ -1,0 +1,22 @@
+# Fill MinIO fields, then install with: helm upgrade --install jf charts/jellyfish -f valuesLocal.yaml ...
+backend:
+  image:
+    tag: "20261201-2"
+front:
+  image:
+    tag: "20261201-1"
+imagePullSecrets:
+  - name: harbor-secret
+mysql:
+  persistence:
+    storageClass: openebs-lvm
+storage:
+  # Use the S3 API port (usually 9000), not the MinIO console port.
+  # The browser must also be able to reach this address to display media.
+  endpoint: http://MINIO_HOST:9000
+  bucket: jellyfish
+  accessKey: REPLACE_ME
+  secretKey: REPLACE_ME
+  publicBaseUrl: ""
+service:
+  nodePort: 30788

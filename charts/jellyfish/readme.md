@@ -1,3 +1,3 @@
 # Jellyfish Helm Chart
 
-完整的安装、参数、升级与排查步骤见[部署说明](../../docs/development/guides/helm-deployment.md)。默认部署前端、API、Worker，安装/升级前执行初始化 Job；需要提前准备外部 MySQL、S3 和 Secret。
+[部署命令](../../docs/development/guides/helm-deployment.md)。复制 `valuesExample.yaml` 填写外部 MinIO 和镜像版本，一条 Helm 命令启动 MySQL、API、Worker 和前端；默认通过节点端口 30788 访问，无需 Ingress。数据库密码自动生成，MySQL 数据卷和密码 Secret 保留。

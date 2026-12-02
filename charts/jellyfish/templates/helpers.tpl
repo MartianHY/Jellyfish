@@ -7,3 +7,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | quote }}
 {{- end -}}
+
+{{- define "app.secretName" -}}
+{{- default (printf "%s-env" (include "app.fullname" .)) .Values.existingSecret -}}
+{{- end -}}
