@@ -13,18 +13,38 @@ PYTHON_IMAGE ?= python:3.12-slim
 
 UI_IMAGE ?= $(HARBOR_REGISTRY)/$(HARBOR_PROJECT)/jellyfish-front
 API_IMAGE ?= $(HARBOR_REGISTRY)/$(HARBOR_PROJECT)/jellyfish-backend
+helm ?= helm
+chart ?= charts/jellyfish
+release ?= jellyfish
+namespace ?= jellyfish
+deployTimeout ?= 15m
+imagePullSecret ?= harbor-secret
 
-.PHONY: help docker docker-ui docker-api dockerConfig
+.PHONY: help docker docker-ui docker-api dockerConfig deploy deployRelease
 
 help:
 	@printf '%s\n' \
 	  'make docker      构建并推送前端和 API 镜像（Worker 共用 API 镜像）' \
 	  'make docker-ui   仅构建并推送前端镜像' \
 	  'make docker-api  仅构建并推送 API 镜像' \
+	  'make deploy      git pull --ff-only → 构建推送 → 升级现有 Helm release' \
+	  '部署默认：release=$(release) namespace=$(namespace)，可用 IMAGE_TAG 指定版本' \
 	  '默认仓库：$(HARBOR_REGISTRY)/$(HARBOR_PROJECT)，平台：$(PLATFORM)' \
 	  '首次使用：创建 Harbor 项目，再执行 docker login $(HARBOR_REGISTRY)' \
 	  '基础镜像地址可通过 NODE_IMAGE、NGINX_IMAGE、PYTHON_IMAGE 覆盖' \
 	  '可在 dockerConfig.mk 或命令行覆盖配置，例如 make docker IMAGE_TAG=v1.0.0'
+
+# 拉取后重新读取 Makefile，确保默认标签取自更新后的 HEAD。
+deploy:
+	git pull --ff-only
+	$(MAKE) deployRelease
+
+deployRelease:
+	$(MAKE) docker IMAGE_TAG="$(IMAGE_TAG)"
+	$(helm) upgrade "$(release)" "$(chart)" --namespace "$(namespace)" --reuse-values \
+	  --set-string 'backend.image.repository=$(API_IMAGE)' --set-string 'backend.image.tag=$(IMAGE_TAG)' \
+	  --set-string 'front.image.repository=$(UI_IMAGE)' --set-string 'front.image.tag=$(IMAGE_TAG)' \
+	  --set-string 'imagePullSecrets[0].name=$(imagePullSecret)' --wait --timeout "$(deployTimeout)"
 
 docker: docker-ui docker-api
 

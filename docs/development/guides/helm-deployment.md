@@ -28,8 +28,8 @@ MySQL 默认使用现有的 `mysql:8.0.29`，密码自动生成并保存为 Secr
 ## 2. 安装 / 更新
 
 ```bash
-helm upgrade --install jf charts/jellyfish -n jellyfish \
-  -f values.yaml --wait --timeout 15m
+helm upgrade --install jellyfish charts/jellyfish -n jellyfish \
+  -f valuesLocal.yaml --wait --timeout 15m
 kubectl get pods,svc,pvc -n jellyfish
 ```
 
@@ -40,19 +40,31 @@ API 和 Worker 在同一个 Pod，启动前自动等待 MySQL、迁移数据库�
 ## 3. 看日志
 
 ```bash
-kubectl logs -n jellyfish deployment/jf-jellyfish-backend -c bootstrap
-kubectl logs -n jellyfish deployment/jf-jellyfish-backend -c backend
-kubectl logs -n jellyfish deployment/jf-jellyfish-backend -c worker
-kubectl logs -n jellyfish deployment/jf-jellyfish-mysql
+kubectl logs -n jellyfish deployment/jellyfish-jellyfish-backend -c bootstrap
+kubectl logs -n jellyfish deployment/jellyfish-jellyfish-backend -c backend
+kubectl logs -n jellyfish deployment/jellyfish-jellyfish-backend -c worker
+kubectl logs -n jellyfish deployment/jellyfish-jellyfish-mysql
 ```
 
 镜像更新使用新标签，在 `valuesLocal.yaml` 修改后重新执行第 2 步。已有业务数据时先备份 MySQL 和 MinIO；不要通过删除 PVC 或 Secret 排查问题。Chart 卸载会保留 MySQL PVC 和数据库密码 Secret；已有数据卷重新安装时，保持相同 release/命名空间，并可通过 `mysql.persistence.existingClaim` 指向原卷。
+
+已有 release 可在项目根目录一键升级：
+
+```bash
+make deploy
+# 或指定镜像标签与目标架构。
+make deploy IMAGE_TAG=20261204-2 PLATFORM=linux/amd64
+```
+
+顺序为 `git pull --ff-only` → `make docker` 构建推送前后端 → `helm upgrade --reuse-values --wait`。默认镜像标签取自拉取后的 Git 提交号，API 与 Worker 共用后端镜像；APT 主源使用 Dockerfile 中的清华源配置。任一步失败即停止，不会强制重置或暂存本地修改。需要提前登录 Harbor、准备同 namespace 的 `harbor-secret`，并配置 Git 上游和 kubectl 上下文。
+
+默认 `release=jellyfish`、`namespace=jellyfish`、`deployTimeout=15m`，可在命令行覆盖；旧部署若实际名为 `jf`，使用 `make deploy release=jf`。升级保留线上 values，仅覆盖镜像仓库、标签及 `imagePullSecrets[0].name`，不会读取 `valuesLocal.yaml`；修改其他配置时仍按第 2 步传入文件。`make deploy` 用于现有 release，初次部署使用第 2 步。执行前先等待生成任务结束并备份数据。
 
 从旧版 0.1 Chart 升级且已有运行实例时，先等待任务结束，再停止旧 API 和 Worker，随后执行第 2 步；原先使用外部数据库的部署还需迁移数据，不能直接当作新的内置 MySQL：
 
 ```bash
 kubectl scale deployment -n jellyfish \
-  -l 'app.kubernetes.io/instance=jf,app.kubernetes.io/component in (backend,worker)' --replicas=0
+  -l 'app.kubernetes.io/instance=jellyfish,app.kubernetes.io/component in (backend,worker)' --replicas=0
 ```
 
 以后使用 Caddy 时，将域名反向代理到 `服务器IP:30788` 即可，仍不需要 Ingress。所有完整参数保留在 [values.yaml](../../../charts/jellyfish/values.yaml)。
