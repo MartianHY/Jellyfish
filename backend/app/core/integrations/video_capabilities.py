@@ -21,6 +21,12 @@ DEFAULT_RATIO_TO_SIZE_MAPPING: dict[str, str] = {
 }
 
 
+def _supports_resolution(provider: ProviderKey, model: str | None) -> bool:
+    from app.core.integrations.openai.video_capabilities import is_minimax_h3
+
+    return provider == "vidu" or (provider == "openai" and is_minimax_h3(model))
+
+
 def describe_video_modes(
     provider: ProviderKey, model: str, declarations: dict[VideoOperationMode, VideoModeDeclaration],
 ) -> dict[VideoOperationMode, VideoModeDeclaration]:
@@ -29,7 +35,7 @@ def describe_video_modes(
 
     capability = resolve_video_capability(provider=provider, model=model)
     usage = resolve_video_adapter_usage(provider=provider, model=model)
-    supported_modes = {"text_to_video"}
+    supported_modes = {"text_to_video"} if capability.supports_text_to_video else set()
     if "first_frame" in usage.frame_roles:
         supported_modes.add("first_frame")
     if "first_frame" in usage.frame_roles and "last_frame" in usage.frame_roles:
@@ -47,7 +53,7 @@ def describe_video_modes(
     options = {}
     for mode, rule in declarations.items():
         duration_options = {}
-        if provider == "vidu":
+        if _supports_resolution(provider, model):
             durations = rule.duration_by_resolution or capability.seconds_by_resolution
             for resolution, duration in durations.items():
                 if capability.seconds_by_resolution:
@@ -94,7 +100,7 @@ def validate_video_declaration(
     modes: dict[VideoOperationMode, VideoModeDeclaration],
 ) -> None:
     """校验配置声明中的模式、参考组合与分辨率时长约束。"""
-    if input_.resolution is not None and provider != "vidu":
+    if input_.resolution is not None and not _supports_resolution(provider, input_.model):
         raise ValueError("resolution is not supported by this video adapter")
     if input_.audio is not None and (provider != "vidu" or not (input_.model or "").startswith("viduq3")):
         raise ValueError("audio is not supported by this video adapter")
@@ -167,6 +173,7 @@ def infer_ratio_from_size(value: str | None) -> str | None:
 class VideoModelCapability:
     """供应商/模型能力约束。"""
 
+    supports_text_to_video: bool = True
     supports_seed: bool = True
     supports_watermark: bool = True
     allowed_ratios: set[str] | None = None
@@ -182,6 +189,7 @@ class VideoModelCapability:
     max_videos_per_subject: int | None = None
     max_media_per_subject: int | None = None
     max_total_subject_videos: int | None = None
+    max_total_subject_images: int | None = None
     native_audio_output: AudioCapability = field(default_factory=AudioCapability)
     audio_switch: AudioCapability = field(default_factory=AudioCapability)
     audio_reference_input: AudioCapability = field(default_factory=AudioCapability)
@@ -308,6 +316,11 @@ def validate_video_options(
         raise ValueError(f"seed is not supported by provider={provider} model={model or '<default>'}")
     if input_.watermark is not None and not cap.supports_watermark:
         raise ValueError(f"watermark is not supported by provider={provider} model={model or '<default>'}")
+    if provider == "openai":
+        from app.core.integrations.openai.video_capabilities import is_minimax_h3, validate_minimax_h3_options
+
+        if is_minimax_h3(model):
+            validate_minimax_h3_options(input_)
     subjects = input_.subject_references
     if not subjects:
         return
@@ -333,6 +346,10 @@ def validate_video_options(
         for subject in subjects
     ]
     total_subject_videos = sum(videos for _, videos in counts)
+    if not cap.supports_text_to_video and not any(images or videos for images, videos in counts):
+        raise ValueError("video generation requires non-empty reference media")
+    if cap.max_total_subject_images is not None and sum(images for images, _ in counts) > cap.max_total_subject_images:
+        raise ValueError(f"subject references support at most {cap.max_total_subject_images} images in total")
     if cap.max_total_subject_videos is not None and total_subject_videos > cap.max_total_subject_videos:
         raise ValueError(f"subject references support at most {cap.max_total_subject_videos} videos in total")
     for images, videos in counts:

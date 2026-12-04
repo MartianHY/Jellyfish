@@ -7,6 +7,7 @@ from app.core.integrations.image_capabilities import describe_image_modes
 from app.core.integrations.media_provider import supports_remote_cancel
 from app.core.integrations.text_capabilities import describe_model
 from app.core.integrations.video_capabilities import describe_video_modes
+from app.core.integrations.openai.video_capabilities import is_minimax_h3
 
 
 def describe_operation(provider: str, model: str, profile: ModelCapabilityProfile,
@@ -79,7 +80,8 @@ def model_profile(provider: str, model: str, category: str,
         "kling": ("kling-v3", "kling-3.0"),
     }
     families = known_families.get(provider, ())
-    if not any(model.lower() == prefix.rstrip("-") or model.lower().startswith(prefix) for prefix in families):
+    known_video = not image and provider == "openai" and is_minimax_h3(model)
+    if not known_video and not any(model.lower() == prefix.rstrip("-") or model.lower().startswith(prefix) for prefix in families):
         for name, mode in modes.items():
             mode.supported = name in {"text_to_image", "text_to_video"}
             for field in type(mode).model_fields:

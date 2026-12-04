@@ -10,6 +10,34 @@ from tests.support.llm_api_app import build_llm_only_app
 
 
 @pytest.mark.asyncio
+async def test_h3_options_and_canvas_ports_expose_reference_and_first_last_modes() -> None:
+    from app.models.llm import Model, Provider
+    from app.services.llm.manage import get_video_generation_options
+    from app.services.generation_canvas.capabilities import model_capability
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        async with sessions.begin() as db:
+            db.add(Provider(id="h3-provider", name="H3", provider_key="openai",
+                            base_url="https://example.test/v1", api_key="test", status="active"))
+            await db.flush()
+            db.add(Model(id="h3", provider_id="h3-provider", name="MiniMax-H3", category="video"))
+            await db.flush()
+            options = await get_video_generation_options(db, model_id="h3")
+            assert options.supports_subject_image_reference and options.supports_subject_video_reference
+            assert options.video_modes["text_to_video"].supported is False
+            assert options.video_modes["first_last_frames"].supported
+            assert options.video_modes["subject_reference"].supported
+            canvas = await model_capability(db, "h3")
+            assert set(canvas.input_ports) == {"text", "first_frame", "last_frame", "subject_image", "subject_video"}
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_model_capabilities_follow_each_provider_config(tmp_path) -> None:
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'capabilities.db'}")
     sessions = async_sessionmaker(engine, expire_on_commit=False)

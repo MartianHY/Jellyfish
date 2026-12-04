@@ -9,6 +9,10 @@ KLING_FRAME_ROLES: tuple[VideoFrameRole, ...] = ("first_frame", "last_frame")
 def resolve_video_adapter_usage(*, provider: ProviderKey, model: str | None) -> VideoAdapterUsage:
     """返回当前代码可映射的用途；不验证输入、不保证远端接受该模型。"""
     if provider == "openai":
+        from app.core.integrations.openai.video_capabilities import is_minimax_h3
+
+        if is_minimax_h3(model):
+            return VideoAdapterUsage(("first_frame", "last_frame"), ("image", "video"), True)
         return VideoAdapterUsage(("key_frame", "first_frame", "last_frame"), (), True)
     if provider == "kling":
         name = (model or "").strip().lower()

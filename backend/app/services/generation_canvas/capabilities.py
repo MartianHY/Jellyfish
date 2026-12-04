@@ -5,6 +5,7 @@ from app.services.llm.model_capabilities import model_operation_capabilities
 from app.core.integrations.image_capabilities import resolve_image_capability, resolve_image_mode, DEFAULT_VIDEO_REFERENCE_RATIO_SIZE_MAP
 from app.core.integrations.video_capabilities import resolve_video_capability
 from app.core.integrations.video_adapter_usage import resolve_video_adapter_usage
+from app.core.integrations.openai.video_capabilities import is_minimax_h3
 from app.models.llm import Model, Provider
 from app.schemas.generation_canvas import CanvasModelCapability, ModelCard
 from app.services.common import get_or_404
@@ -42,9 +43,9 @@ async def model_capability(db: AsyncSession, model_id: str) -> CanvasModelCapabi
         result.native_audio_output = cap.native_audio_output
         result.audio_switch = cap.audio_switch
         result.audio_reference_input = cap.audio_reference_input
-        # 画布用途按原展示顺序投影；OpenAI 有意只开放首帧。
+        # 通用 OpenAI 只开放首帧；H3 能分别传递 FL2VA 首尾帧。
         roles = [role for role in ('first_frame', 'last_frame', 'key_frame') if role in usage.frame_roles
-                 and (key != 'openai' or role == 'first_frame')]
+                 and (key != 'openai' or is_minimax_h3(model.name) or role == 'first_frame')]
         result.input_ports.extend(roles)
         if 'image' in usage.subject_media_kinds and cap.supports_subject_image_reference:
             result.input_ports.append('subject_image')

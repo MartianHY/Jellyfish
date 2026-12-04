@@ -29,7 +29,7 @@ MySQL 默认使用现有的 `mysql:8.0.29`，密码自动生成并保存为 Secr
 
 ```bash
 helm upgrade --install jf charts/jellyfish -n jellyfish \
-  -f valuesLocal.yaml --wait --timeout 15m
+  -f values.yaml --wait --timeout 15m
 kubectl get pods,svc,pvc -n jellyfish
 ```
 
